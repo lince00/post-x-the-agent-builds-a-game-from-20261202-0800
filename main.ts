@@ -15,15 +15,31 @@
 // stand in for /bot and /output:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+const postPath = join(BOT_DIR, 'POST.json');
+// Fail fast with a clear error when POST.json is malformed or names no
+// post: the gate reads /output/POST.json, so a bad file must never be
+// copied through silently.
+let post;
+try {
+  post = JSON.parse(readFileSync(postPath, 'utf8'));
+} catch (err) {
+  console.error(`POST.json could not be read as JSON from ${BOT_DIR}: ${(err as Error).message}`);
+  process.exit(1);
+}
+if (typeof post?.url !== 'string' || post.url.length === 0) {
+  console.error('POST.json names no post: expected {"url": "https://x.com/<handle>/status/<id>"}');
+  process.exit(1);
+}
+
 mkdirSync(OUTPUT_DIR, { recursive: true });
 try {
-  copyFileSync(join(BOT_DIR, 'POST.json'), join(OUTPUT_DIR, 'POST.json'));
+  copyFileSync(postPath, join(OUTPUT_DIR, 'POST.json'));
 } catch (err) {
   console.error(`POST.json could not be copied from ${BOT_DIR}: ${(err as Error).message}`);
   process.exit(1);
